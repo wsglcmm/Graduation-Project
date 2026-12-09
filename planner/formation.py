@@ -159,11 +159,12 @@ class FormationPlanner:
 
     def _goal_for(self, plan, role, d, tgt, drones, t_ns, k, count, action: Optional[str] = None):
         alt = self.altitude(d.drone_id)
-        if plan.mode == "hold" or role == "idle":
-            return d.n, d.e, alt
+        # 返航要先判斷：返航計畫的角色一律是 idle（規則式與 LLM 都這樣分派），先判斷 idle 會變成原地懸停
         if plan.mode == "return_home":
             hn, he = self.home.get(d.drone_id, (d.n, d.e))
             return hn, he, alt
+        if plan.mode == "hold" or role == "idle":
+            return d.n, d.e, alt
         r = plan.formation.radius_m
         if plan.mode == "search" or role == "searcher" or tgt is None or tgt["status"] == "lost":
             cn, ce = self._search_center or self.cfg.initial_search_center
