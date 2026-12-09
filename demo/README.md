@@ -18,7 +18,7 @@ python -m demo.run --web --target evader --strategy capture --drone-speed 5
 | 各機角色卡片（左下） | 角色、目前動作、最近一筆動作的驗證結果與指令一致率、A 的狀態（飛行 / 讓路給誰 / failsafe） |
 | 動作日誌（右下） | 每筆動作的飛控指令、A 的回覆（接受 / 修改 / 拒絕）、指令一致率、驗證結果，顏色：綠 = 通過、橘 = 被 A 修改、紅 = 被拒絕 / 未達成、灰 = 已改派 |
 
-輸入框可以直接打中文，或按下方的常用指令按鈕。終端機同時印出文字紀錄，結束時輸出 `actions.csv`、`drone_events.jsonl` 等。
+輸入框可以直接打中文（`--planner llm` 時由協調 Agent 理解各種說法；規則式只認關鍵字，例如抓拍、包圍、懸停、返航）。終端機同時印出文字紀錄，結束時輸出 `actions.csv`、`drone_events.jsonl` 等。
 
 常用組合：
 
