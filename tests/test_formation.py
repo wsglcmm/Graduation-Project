@@ -55,10 +55,15 @@ def test_search_orbits_last_known_position_with_phase_offsets():
 
 def test_return_home_uses_home_positions():
     fp = FormationPlanner(home={"uav1": (0.0, 0.0), "uav2": (0.0, 5.0), "uav3": (0.0, 10.0)})
+    home = [(0.0, 0.0), (0.0, 5.0), (0.0, 10.0)]
+    # 實際的返航計畫：角色全部是 idle（規則式與 LLM 都這樣分派），各機 Agent 選 hold
     rth = plan("return_home", target_id=None, assignments=[{"drone_id": i, "role": "idle"} for i in IDS])
+    for actions in (None, {i: "hold" for i in IDS}):
+        gps = fp.goal_points(rth, "p", DRONES, [], 0, actions=actions)
+        assert [(g["position_world_ned_m"]["n"], g["position_world_ned_m"]["e"]) for g in gps] == home
     rth = rth.model_copy(update={"assignments": [a.model_copy(update={"role": "chaser"}) for a in rth.assignments]})
     gps = fp.goal_points(rth, "p", DRONES, [], 0)
-    assert [(g["position_world_ned_m"]["n"], g["position_world_ned_m"]["e"]) for g in gps] == [(0.0, 0.0), (0.0, 5.0), (0.0, 10.0)]
+    assert [(g["position_world_ned_m"]["n"], g["position_world_ned_m"]["e"]) for g in gps] == home
 
 
 def test_search_speed_fraction_limits_goal_speed():
