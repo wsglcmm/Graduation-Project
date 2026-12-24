@@ -114,7 +114,9 @@ def test_uncertainty_coverage_and_status_counts(noisy_session):
         altitude_sigma_m=0.3,
         horizontal_position_sigma_m=0.4,
     )
-    _, matches, s = replay.evaluate(noisy_session, CAM, PipelineConfig("center_half_height", -LAG_NS), err)
+    # 合成的車 20 s 往北開 100 m，會超出 ±80 m 的飛行範圍（正確回報 out_of_range）；這裡只驗誤差估計，所以關掉範圍限制
+    cam = dataclasses.replace(CAM, arena_half_extent_m=None)
+    _, matches, s = replay.evaluate(noisy_session, cam, PipelineConfig("center_half_height", -LAG_NS), err)
     assert set(s["targets_by_status"]) <= {"ok", "no_pose"}
     assert 0.55 < s["within_1x_uncertainty"] < 0.9  # 已知雜訊下，uncertainty_m 應該大致準確
     assert s["within_2x_uncertainty"] > 0.93
@@ -125,6 +127,14 @@ def test_replay_cli_writes_outputs(tmp_path, clean_session):
     res = replay.main([str(clean_session.path), "--reference", "center_half_height", "--time-offset-ms", "-24", "--no-plots", "--out", str(out)])
     assert {"targetworld.jsonl", "matches.jsonl", "metrics.json"} <= {p.name for p in out.iterdir()}
     assert res["error_rmse_m"] < 0.15
+
+
+def test_targets_outside_arena_are_not_output(noisy_session):
+    """同一份資料用專案設定重播：車開出 ±80 m 之後不再輸出座標（FR-022）。"""
+    outputs, matches, s = replay.evaluate(noisy_session, CAM, PipelineConfig("center_half_height", -LAG_NS))
+    assert s["targets_by_status"].get("out_of_range", 0) > 0
+    ok = [t["position_ned_m"] for o in outputs for t in o["targets"] if t["status"] == "ok"]
+    assert ok and max(abs(p["n"]) for p in ok) <= 80.0
 
 
 # ---------- 標定 ----------
