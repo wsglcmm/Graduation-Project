@@ -21,6 +21,7 @@ from coord_transform.config import CameraConfig
 from coord_transform.uncertainty import ErrorModel
 from fusion import TargetTracker, ViewModel, fuse
 from demo.capture_judge import CaptureCriteria, CaptureJudge
+from demo.latency import GoalLatency, now
 from ledger import ActionLedger, VerifyConfig
 from llm_agent.commander import Commander
 from planner import CaptureConfig, FormationConfig, FormationPlanner
@@ -134,6 +135,9 @@ class DemoEngine:
         self.judge = CaptureJudge(cam, capture_criteria)
         self.multi = hasattr(commander, "actions")  # llm_agent.team.Team：協調 Agent + 各機 Agent
         self.ledger = ActionLedger(VerifyConfig(max_speed_mps=cfg.max_speed_mps), per_drone=self.multi)
+        self.latency = GoalLatency()  # 目標位置更新 → GoalPoint 送出（TC-S01）；只有接 A 的 SITL 才量
+        if hasattr(self.sim, "on_send"):
+            self.sim.on_send = self.latency.take_batch
         self.new_drone_events: list = []
         self.new_captures: list = []
         self.metrics = Metrics()
@@ -147,9 +151,11 @@ class DemoEngine:
         self.t_ns += int(self.dt * S)
         drones = self.sim.states()
         self.truth = self.rabbit.step(self.dt, drones)
+        t_update = now()  # 新的目標位置從這裡開始處理
         self.observations = self.view.observe(drones, 1, *self.truth, self.rng)
         fused = fuse(self.observations)
         self.target_state = self.tracker.step(self.t_ns, fused[0] if fused else None)
+        t_fused = now()
         targets = [self.target_state] if self.target_state else []
         t_s = self.t_ns / S
         if self.multi:
@@ -166,8 +172,12 @@ class DemoEngine:
             self.goals = self.planner.goal_points(self.commander.current, self.commander.current_id, drones, targets,
                                                   self.t_ns, actions)
             self.ledger.tag_goals(self.goals)  # GoalPoint 帶 action_id / agent_id / role，A 的紀錄可以對回動作日誌
+            if self.observations:  # 沒看到目標的那一步沒有位置更新，不列入
+                self.latency.add(t_s, t_update, t_fused, now())
             self.sim.apply_goals(self.goals, self.t_ns)
             self.ledger.on_goals(self.goals, self.planner.last_adjustments, drones, t_s, search=self.planner.last_search)
+        elif self.observations:
+            self.latency.dropped += 1  # 還沒有計畫，沒有目標點可送
         self.sim.step(self.dt, self.t_ns)
         drain = getattr(self.sim, "drain_acks", None)  # 只有接 A 的 SITL 才有回覆
         if drain is not None:
@@ -212,6 +222,7 @@ class DemoEngine:
         out["actions"] = self.ledger.summary()
         out["action_pass_rate"] = out["actions"]["action_pass_rate"]
         out["command_consistency"] = out["actions"]["command_consistency"]
+        out["goal_latency"] = self.latency.summary()
         out["agents"] = "multi" if self.multi else "single"
         if self.multi:
             devs = self.commander.drone_events

@@ -25,6 +25,7 @@ class SitlFleet:
         self.max_speed_mps = max_speed_mps
         self.min_interval_s = 1.0 / send_hz
         self._last_send = 0.0
+        self.on_send = None  # 真的要送出時呼叫，回傳「送出完成」的 callback（demo.latency.GoalLatency.take_batch）
         self.min_pair_distance_m = math.inf
         self.min_pair_horizontal_m = math.inf
 
@@ -35,7 +36,7 @@ class SitlFleet:
         now = time.monotonic()
         if now - self._last_send >= self.min_interval_s:
             self._last_send = now
-            self.link.send_goals(list(goal_points))
+            self.link.send_goals(list(goal_points), self.on_send() if self.on_send is not None else None)
 
     def step(self, dt: float, t_ns: int) -> None:
         d = self.link.min_pair_distance_m()

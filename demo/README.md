@@ -310,3 +310,10 @@ python -m fleet_link.fake_server --max-speed 5 --default-speed 5
 - 隊形規劃的目標點速度會自動限制在 `--max-speed`。實測（規則式、10 seeds）追 2～5 m/s 的兔子：3 m/s 時包圍時間比例 14%、5 m/s 47%、8 m/s 74%。
 - 規格 §10.8 的執行狀態都會收下來，只記錄、不影響控制：ack 的 `flight_command`（A 實際呼叫的 MAVSDK 函式，`FleetLink.last_flight_command`）、讓路事件（`FleetLink.yielding()` 給面板顯示「誰在讓誰」）、`ActionResult`（`FleetLink.action_log`）。假伺服器會回 `flight_command`，不會產生讓路事件。
 
+## 延遲紀錄（STP TC-S01、效能測試計畫 PT-01）
+
+加 `--fleet sitl` 執行時，輸出資料夾會多一個 `goal_latency.csv`，`metrics.json` 也會多 `goal_latency`（中位數、P95、最大值）。
+
+- 量的是「目標位置更新 → GoalPoint 寫進 WebSocket」，分成融合、規劃、送出三段。
+- GoalPoint 限制在 10 Hz 以內，某一步沒有送出時會等到下一步，這段等待也算在內（所以 P95 約 100 ms）。
+- 不包含影像偵測（離線處理）；GoalPoint 往返看「連線統計」的 `ack_rtt_ms_p50`、`ack_rtt_ms_p99`。
