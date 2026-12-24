@@ -429,6 +429,8 @@ def main(argv=None):
     out.mkdir(parents=True, exist_ok=True)
     engine.ledger.finish(engine.t_ns / 1e9)
     engine.ledger.write(out)  # actions.jsonl / actions.csv：動作日誌與驗證
+    if engine.latency.records():
+        engine.latency.write(out / "goal_latency.csv")  # 目標位置更新 → GoalPoint 送出（TC-S01）
     if engine.multi:
         with open(out / "drone_events.jsonl", "w", encoding="utf-8") as f:  # 各機 Agent 的每一筆決策
             for dev in commander.drone_events:

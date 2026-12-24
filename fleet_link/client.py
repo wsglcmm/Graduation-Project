@@ -16,7 +16,7 @@ import threading
 import time
 from collections import deque
 from dataclasses import dataclass, field
-from typing import Deque, Dict, List, Optional
+from typing import Callable, Deque, Dict, List, Optional
 
 from pydantic import ValidationError
 
@@ -156,9 +156,11 @@ class FleetLink:
                 await self._send({"cmd": "heartbeat"})
                 self.stats.heartbeats += 1
 
-    async def _send(self, msg: dict) -> None:
+    async def _send(self, msg: dict, on_sent: Optional[Callable[[float], None]] = None) -> None:
         self._last_send = time.monotonic()
         await self._ws.send(json.dumps(msg, ensure_ascii=False))
+        if on_sent is not None:
+            on_sent(time.monotonic())
 
     # ---------- 收訊息 ----------
     def _on_message(self, raw) -> None:
@@ -294,14 +296,16 @@ class FleetLink:
             time.sleep(0.01)
         raise LinkError(f"{timeout_s} 秒內沒收到新的 FleetPose")
 
-    def send_goals(self, goals: List[dict]) -> None:
-        """送出一批 GoalPoint（§10.6）。非阻塞；ack 由背景執行緒統計在 stats。"""
+    def send_goals(self, goals: List[dict], on_sent: Optional[Callable[[float], None]] = None) -> None:
+        """送出一批 GoalPoint（§10.6）。非阻塞；ack 由背景執行緒統計在 stats。
+
+        on_sent：寫進 WebSocket 後在背景執行緒呼叫，參數為 time.monotonic()（s），量延遲用。"""
         if not goals:
             return
         msg = {"type": "GoalPoints", "goals": [{k: v for k, v in g.items() if v is not None} for g in goals]}
         self._sent_at.append(time.monotonic())
         self.stats.goals_sent += len(goals)
-        self._submit(self._send(msg))
+        self._submit(self._send(msg, on_sent))
 
     def command(self, cmd: str, drone_id: Optional[str] = None, timeout_s: float = 10.0, **kw) -> dict:
         """送 A 的指令（takeoff / hold / return_home / land / status / estop / resume），等回覆。"""
