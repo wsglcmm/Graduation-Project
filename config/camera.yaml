@@ -33,4 +33,7 @@ mount:
 
 ground:
   plane_d_m: 0.0       # 模型原點約定下 = ned_origin_enu_m.z − ground_z_enu_m ≈ −0.013 m，取 0（規格 §6）
-  max_range_m: 1000.0  # ASSUMED：超過此距離回報 out_of_range
+  max_range_m: 1000.0  # 射線長度的上限，只防數值過大；實際的合理範圍由下面兩項決定
+  # 合理範圍（SRS v2.0 FR-022、STP v1.0 TC-C12），不符合就回報 out_of_range、不輸出座標：
+  arena_half_extent_m: 80.0         # 飛行範圍：N、E 各 ±80 m，和 A 的安全層相同（規格 §10.6）
+  max_horizontal_range_factor: 2.0  # 與無人機水平距離 ≤ 2 × 鏡頭離地高度（正下方相機畫面角落約 1.48 倍）

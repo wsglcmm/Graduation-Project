@@ -2,6 +2,7 @@
 import math
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Optional
 
 from .pixel_to_ned import CameraIntrinsics, CameraMount
 from .uncertainty import ErrorModel
@@ -13,6 +14,8 @@ class CameraConfig:
     mount: CameraMount
     ground_d_m: float
     max_range_m: float
+    arena_half_extent_m: Optional[float] = None  # 飛行範圍：N、E 各 ±此值（m）；None = 不檢查
+    max_horizontal_range_factor: Optional[float] = None  # 與無人機水平距離 ≤ 此值 × 鏡頭離地高度；None = 不檢查
 
 
 def _require(d: dict, key: str, where: str):
@@ -30,6 +33,15 @@ def _hfov_rad(intr: dict) -> float:
     if not 0.0 < hfov < math.pi:
         raise ValueError(f"水平視角必須介於 0 與 180° 之間，收到 {math.degrees(hfov):.1f}°")
     return hfov
+
+
+def _optional_positive(d: dict, key: str, where: str) -> Optional[float]:
+    if d.get(key) is None:
+        return None
+    value = float(d[key])
+    if not (math.isfinite(value) and value > 0.0):
+        raise ValueError(f"{where}.{key} 必須是大於 0 的有限數值，收到 {d[key]!r}")
+    return value
 
 
 def load_camera_config(path) -> CameraConfig:
@@ -80,6 +92,8 @@ def load_camera_config(path) -> CameraConfig:
         mount=mount,
         ground_d_m=float(g.get("plane_d_m", 0.0)),
         max_range_m=float(g.get("max_range_m", 1000.0)),
+        arena_half_extent_m=_optional_positive(g, "arena_half_extent_m", "ground"),
+        max_horizontal_range_factor=_optional_positive(g, "max_horizontal_range_factor", "ground"),
     )
 
 
