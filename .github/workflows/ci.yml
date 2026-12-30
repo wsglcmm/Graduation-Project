@@ -1,0 +1,65 @@
+# Runs C's unit tests and static checks on every push and pull request.
+# SITL tests need A's server and are not run here. LLM tests use mocks, so no API key is needed.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  C_PACKAGES: analysis calibration coord_transform demo fleet_link fusion ledger llm_agent planner sim2d
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt pytest-cov opencv-python-headless httpx
+      - name: Run pytest with coverage
+        run: |
+          set -o pipefail
+          COV=$(for p in $C_PACKAGES; do printf -- '--cov=%s ' "$p"; done)
+          python -m pytest -q $COV --cov-report=term | tee pytest.txt
+      - name: Summary
+        if: always()
+        run: |
+          { echo '### Unit tests'; echo '```'; grep -E '^TOTAL|passed|failed' pytest.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  static:
+    name: Static analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install tools
+        run: python -m pip install ruff bandit
+      - name: Compile all files
+        run: python -m compileall -q $C_PACKAGES tests
+      - name: Ruff (syntax errors and undefined names)
+        run: python -m ruff check --select E9,F63,F7,F82 $C_PACKAGES tests
+      - name: Bandit (medium and high severity)
+        run: python -m bandit -q -r $C_PACKAGES -ll
+      - name: No secrets or environment files in the repository
+        run: |
+          if git ls-files | grep -E '(^|/)\.env$'; then echo '.env is tracked'; exit 1; fi
+          if git grep -nE 'AIza[0-9A-Za-z_-]{35}' ; then echo 'API key found'; exit 1; fi
